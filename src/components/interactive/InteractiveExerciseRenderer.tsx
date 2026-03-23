@@ -2,6 +2,7 @@
 
 import { TapExercise } from "./TapExercise";
 import { DragDropExercise } from "./DragDropExercise";
+import { AnimalCubePuzzle } from "./AnimalCubePuzzle";
 
 interface InteractiveExerciseRendererProps {
   interactionConfig: any;
@@ -28,6 +29,10 @@ export function InteractiveExerciseRenderer({
 
   if (interactionType === "drag") {
     return <DragDropExercise config={interactionConfig} onComplete={onComplete} />;
+  }
+
+  if (interactionType === "cube_puzzle") {
+    return <AnimalCubePuzzle config={interactionConfig} onComplete={onComplete} />;
   }
 
   return (

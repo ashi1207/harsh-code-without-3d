@@ -1,5 +1,3 @@
-// src/App.tsx
-
 import SchoolAdminStudents from "./pages/school-admin/SchoolAdminStudents";
 import SchoolAdminAnalytics from "./pages/school-admin/SchoolAdminAnalytics";
 import SchoolAdminTeachers from "./pages/school-admin/SchoolAdminTeachers";
@@ -10,7 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -56,14 +54,13 @@ import { ProtectedSchoolAdminRoute } from "./components/school-admin/ProtectedSc
 
 const queryClient = new QueryClient();
 
-/* ---------------- BACK BUTTON GUARD ---------------- */
-
+/* ---------------- BACK BUTTON GUARD (FIXED) ---------------- */
 function BackButtonGuard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [showDialog, setShowDialog] = useState(false);
-  const guardAdded = useRef(false);
+  const prevPathRef = useRef(location.pathname);
 
   const dashboardRoutes = [
     "/student/dashboard",
@@ -73,32 +70,47 @@ function BackButtonGuard() {
   ];
 
   useEffect(() => {
-    if (!user) return;
+    const isDashboard = dashboardRoutes.some((path) =>
+      location.pathname.startsWith(path)
+    );
 
-    if (dashboardRoutes.includes(location.pathname) && !guardAdded.current) {
+    const wasDashboard = dashboardRoutes.some((path) =>
+      prevPathRef.current.startsWith(path)
+    );
+
+    if (isDashboard && !wasDashboard) {
       window.history.pushState({ dashboardGuard: true }, "");
-      guardAdded.current = true;
+      window.history.pushState({}, "");
     }
 
-    const handlePopState = () => {
-      if (dashboardRoutes.includes(location.pathname)) {
+    prevPathRef.current = location.pathname;
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    const handlePopState = (event: PopStateEvent) => {
+      if (event.state?.dashboardGuard) {
         setShowDialog(true);
-        window.history.pushState({ dashboardGuard: true }, "");
+        window.history.pushState({}, "");
       }
     };
 
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, [location.pathname, user]);
+  }, [user]);
 
   const handleLogout = async () => {
     setShowDialog(false);
-    guardAdded.current = false;
+    window.history.replaceState({}, "");
     await logout();
     navigate("/", { replace: true });
   };
 
-  const handleStay = () => setShowDialog(false);
+  const handleStay = () => {
+    setShowDialog(false);
+    window.history.pushState({}, "");
+  };
 
   return (
     <AlertDialog open={showDialog} onOpenChange={setShowDialog}>
@@ -110,15 +122,19 @@ function BackButtonGuard() {
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel onClick={handleStay}>No, stay here</AlertDialogCancel>
-          <AlertDialogAction onClick={handleLogout}>Yes, log out</AlertDialogAction>
+          <AlertDialogCancel onClick={handleStay}>
+            No, stay here
+          </AlertDialogCancel>
+          <AlertDialogAction onClick={handleLogout}>
+            Yes, log out
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   );
 }
 
-/* ---------------- DASHBOARD REDIRECT ---------------- */
+/* ---------------- REST CODE (UNCHANGED) ---------------- */
 
 function DashboardRedirect() {
   const { user } = useAuth();
@@ -129,8 +145,6 @@ function DashboardRedirect() {
   return <Navigate to="/student/dashboard" replace />;
 }
 
-/* ---------------- REDIRECT IF LOGGED IN ---------------- */
-
 function RedirectIfLoggedIn({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   if (user?.role === "admin") return <Navigate to="/admin/dashboard" replace />;
@@ -139,8 +153,6 @@ function RedirectIfLoggedIn({ children }: { children: React.ReactNode }) {
   if (user?.role === "student") return <Navigate to="/student/dashboard" replace />;
   return <>{children}</>;
 }
-
-/* ---------------- REQUIRE AUTH ---------------- */
 
 type RequireAuthProps = {
   children: React.ReactNode;
@@ -162,14 +174,11 @@ function RequireAuth({ children, role }: RequireAuthProps) {
   return <>{children}</>;
 }
 
-/* ---------------- ROUTES ---------------- */
-
 const AppRoutes = () => (
   <>
     <BackButtonGuard />
 
     <Routes>
-      {/* Public */}
       <Route path="/" element={<Landing />} />
       <Route path="/role-select" element={<RedirectIfLoggedIn><RoleSelect /></RedirectIfLoggedIn>} />
       <Route path="/login/student" element={<RedirectIfLoggedIn><StudentLogin /></RedirectIfLoggedIn>} />
@@ -177,18 +186,15 @@ const AppRoutes = () => (
 
       <Route path="/dashboard" element={<DashboardRedirect />} />
 
-      {/* Student only */}
       <Route path="/student/dashboard" element={<RequireAuth role="student"><StudentDashboard /></RequireAuth>} />
       <Route path="/assignments" element={<RequireAuth role="student"><StudentAssignments /></RequireAuth>} />
       <Route path="/my-classroom" element={<RequireAuth role="student"><MyClassroom /></RequireAuth>} />
 
-      {/* Shared — students AND teachers can access, no role restriction */}
       <Route path="/courses" element={<RequireAuth><Courses /></RequireAuth>} />
       <Route path="/courses/:courseId" element={<RequireAuth><CourseDetail /></RequireAuth>} />
       <Route path="/exercise/:exerciseId" element={<RequireAuth><Exercise /></RequireAuth>} />
       <Route path="/playground" element={<RequireAuth><VisualGame /></RequireAuth>} />
 
-      {/* Teacher only */}
       <Route path="/teacher/dashboard" element={<RequireAuth role="teacher"><TeacherDashboard /></RequireAuth>} />
       <Route path="/teacher/classrooms" element={<RequireAuth role="teacher"><Classrooms /></RequireAuth>} />
       <Route path="/teacher/classrooms/:classroomId" element={<RequireAuth role="teacher"><ClassroomDetail /></RequireAuth>} />
@@ -196,7 +202,6 @@ const AppRoutes = () => (
       <Route path="/teacher/analytics" element={<RequireAuth role="teacher"><Analytics /></RequireAuth>} />
       <Route path="/teacher/leaderboard" element={<RequireAuth role="teacher"><Leaderboard /></RequireAuth>} />
 
-      {/* Platform Admin */}
       <Route path="/x/admin-login" element={<AdminLogin />} />
       <Route path="/admin/dashboard" element={<ProtectedAdminRoute><AdminDashboard /></ProtectedAdminRoute>} />
       <Route path="/admin/users" element={<ProtectedAdminRoute><AdminUsers /></ProtectedAdminRoute>} />
@@ -206,7 +211,6 @@ const AppRoutes = () => (
       <Route path="/admin/analytics" element={<ProtectedAdminRoute><AdminAnalytics /></ProtectedAdminRoute>} />
       <Route path="/admin/settings" element={<ProtectedAdminRoute><AdminSettings /></ProtectedAdminRoute>} />
 
-      {/* School Admin */}
       <Route path="/school-admin/login" element={<RedirectIfLoggedIn><SchoolAdminLogin /></RedirectIfLoggedIn>} />
       <Route path="/school-admin/dashboard" element={<ProtectedSchoolAdminRoute><SchoolAdminDashboard /></ProtectedSchoolAdminRoute>} />
       <Route path="/school-admin/teachers" element={<ProtectedSchoolAdminRoute><SchoolAdminTeachers /></ProtectedSchoolAdminRoute>} />
